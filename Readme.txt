@@ -1,208 +1,92 @@
-# 🔬Hybrid OOD Detection for Robust Open-Set Image File Fragment Classification
+# Hybrid OOD Detection for Robust Open-Set Image File Fragment Classification
 
-**An Open-Set Recognition Framework for Robust Image File Fragment Classification**
+Code for the paper **“Hybrid OOD Detection for Robust Open-Set Image File Fragment Classification”** by Zhino Naghshbandi, Marziyeh Bayat and Mehdi Teimouri (University of Tehran).
 
----
+A closed-set classifier is trained on four image formats (BMP, PNG, JPG, GIF). Three out-of-distribution (OOD) detectors then decide whether a 4,096-byte fragment belongs to a known format:
 
-## 🚧 Project Status
+- **MSP** (maximum softmax probability)
+- **Mahalanobis distance** in the penultimate feature space
+- **POD**, the distance to reference samples of each class
 
-**Research Implementation – Under Development**
+Their decisions are combined by 1-of-3, 2-of-3 or 3-of-3 voting. Thresholds are calibrated on ID validation data only, so that macro-average ID recall equals r % (R-threshold(r), r = 75 to 95).
 
-This repository provides the implementation of a hybrid open-set recognition framework for image file fragment classification. The framework combines deep learning-based classification with multiple Out-of-Distribution (OOD) detection strategies to improve the identification of unknown and previously unseen file fragments.
+## Notebooks
 
-The repository is being organized to support reproducibility, systematic evaluation, and further research.
+| Notebook | What it does |
+|---|---|
+| `Train_RF_and_CRNN.ipynb` | Creates the 80/10/10 train/validation/test split, then trains and tests the Random Forest and the CRNN (ByteRCNN-based). |
+| `Hybrid_OOD_Combined_Model.ipynb` | Fits the detectors, calibrates the R-thresholds and evaluates single detectors and k-of-3 voting. |
 
----
+## Datasets
 
-## 🧠 Overview
+Please download each dataset from its source and cite its paper.
 
-Reliable classification of image file fragments is a challenging task in digital forensics, particularly when dealing with incomplete, unstructured, or previously unseen data.
+| Used for | Dataset | Download | Paper | Published fragment size |
+|---|---|---|---|---|
+| ID training and validation | ITC-MNP | [Mendeley Data](https://data.mendeley.com/datasets/r9b362tthp/1) | [Tavassoli et al., 2024](https://doi.org/10.1186/s13104-024-07034-w) | 4,096 bytes |
+| ID test; OOD (WebP, BPG, FLIF, TIFF) | ITC-Image | [OSF](https://doi.org/10.17605/OSF.IO/YH3XP) | [Fakouri and Teimouri, 2019](https://doi.org/10.1186/s13104-019-4812-0) | 1,024 bytes |
+| OOD (audio) | ITC-Audio | [OSF](https://doi.org/10.17605/OSF.IO/AHCYU) | [Khodadadi and Teimouri, 2019](https://doi.org/10.1186/s13104-019-4856-1) | 1,024 bytes |
+| OOD (text) | ITC-Text | [OSF](https://doi.org/10.17605/OSF.IO/4N8RT) | [Mansouri Hanis and Teimouri, 2019](https://doi.org/10.1186/s13104-019-4837-4) | 1,024 bytes |
+| Additional OOD (TIFF, HEIC, audio, text) | FiFTy | [IEEE DataPort](https://doi.org/10.21227/kfxw-8084) | [Mittal et al., 2021](https://doi.org/10.1109/TIFS.2020.3004266) | 512 and 4,096 bytes |
 
-This project presents a hybrid OOD detection framework designed to distinguish between known image fragment classes and unknown samples that do not belong to the training distribution.
+**Note:** the notebooks need 4,096-byte fragments in CSV format. The downloads are not in this CSV format, and this repository does not include conversion scripts.
 
-The proposed approach integrates **deep learning and machine learning classifiers** with complementary OOD detection techniques to improve open-set recognition performance.
+## Data format
 
-The framework investigates the combination of:
+Each CSV file has no header. Each row is one fragment:
 
-- **Maximum Softmax Probability (MSP):** A confidence-based approach for identifying potentially unknown samples.
-- **Mahalanobis Distance:** A feature-space-based method for measuring the deviation of samples from known class distributions.
-- **POD-based Detection:** An additional OOD detection strategy incorporated into the proposed framework.
+- columns 1 to 4,096: byte values (0–255)
+- last column: integer class label
 
-The classification pipeline considers both **Convolutional Recurrent Neural Networks (CRNN)** and **Random Forest (RF)** models.
+ID labels are `0 = BMP`, `1 = PNG`, `2 = JPG`, `3 = GIF`. OOD files also need an integer last column, but its value is ignored.
 
----
+## How to use
 
-## 🏗️ Framework Architecture
+The notebooks are written for Google Colab with a GPU, and read files from Google Drive.
 
-The proposed framework consists of three main components:
+Required packages: `tensorflow`, `numpy`, `pandas`, `scikit-learn`, `matplotlib`, `joblib`.
 
+### 1. Train the classifiers
 
+1. Put the ID training CSV in your Drive.
+2. Open `Train_RF_and_CRNN.ipynb` and edit `DATA_CSV` and `OUTPUT_PATH` in the configuration cell.
+3. Run all cells.
 
-### 1️⃣ Feature Extraction and Classification
+This saves `split_indices.npz`, `X_test.npy`, `y_test.npy`, `random_forest_model.joblib` and `best_model_rcnn_.h5` to `OUTPUT_PATH`. On a CPU-only machine, remove the mixed-precision line.
 
-Extracts discriminative representations from image file fragments and performs initial classification using the selected classification models.
+### 2. Run OOD detection
 
-Supported classifiers include:
+1. Open `Hybrid_OOD_Combined_Model.ipynb`.
+2. Edit `BASE`, `MODEL_PATH`, `SPLIT_PATH`, `TRAIN_CSV`, `ID_TEST_CSV`, `OOD_CSVS` and `OUT_DIR`. `TRAIN_CSV` must be the same file used in step 1, with the same row order.
+3. Run all cells.
 
-- Convolutional Recurrent Neural Network (CRNN)
-- Random Forest (RF)
+The notebook saves `hybrid_results.csv` and `calibrated_thresholds.json`, and shows per-format OOD recall, AUROC and a confusion matrix.
 
-### 2️⃣ Out-of-Distribution Detection
+Main settings:
 
-Evaluates whether an input sample belongs to the known data distribution using complementary detection strategies.
+| Setting | Default | Meaning |
+|---|---|---|
+| `R_TARGETS` | 75, 80, 85, 90, 95 | Target ID validation recall (%) |
+| `VOTES` | 1, 2, 3 | Voting levels |
+| `POD_M` | 20 | POD reference samples per class |
+| `RECALL_MODE` | `accept` | `accept`: accepted by the detector; `correct`: accepted and correctly classified |
+| `N_ID_PER_CLASS` | 4830 | ID test fragments per class (`None` = all) |
+| `N_OOD_PER_SET` | 4830 | Fragments per OOD set (`None` = all) |
 
-The implemented detection methods include:
+To evaluate FiFTy separately, replace the entries in `OOD_CSVS` with your FiFTy CSV files, change `OUT_DIR` so earlier results are not overwritten, and run again.
 
-- Maximum Softmax Probability (MSP)
-- Mahalanobis Distance
-- POD-based OOD Detection
+## Citation
 
-### 3️⃣ Decision and Evaluation
-
-Combines the classification and OOD detection outputs to distinguish between known and unknown samples.
-
-The framework is evaluated using quantitative performance metrics and comparative experiments to investigate the effectiveness of the proposed detection strategies.
-
----
-
-## 📊 Experimental Evaluation
-
-The experimental evaluation focuses on assessing the ability of the framework to distinguish known samples from out-of-distribution instances.
-
-The evaluation considers:
-
-- Performance comparison across different OOD detection methods.
-- Comparison of CRNN and Random Forest classifiers.
-- Analysis of different OOD detection configurations.
-- Evaluation of detection performance under different operating thresholds.
-- Investigation of the trade-off between known-sample recognition and unknown-sample detection.
-
-The experimental results are reported using quantitative metrics and visual analyses.
-
----
-
-## 📂 Repository Structure
-
-```text
-OOD-Detection-in-Image-File-Fragments/
-│
-├── src/
-│   ├── models/
-│   │   ├── crnn/
-│   │   └── random_forest/
-│   │
-│   ├── detectors/
-│   │   ├── msp/
-│   │   ├── mahalanobis/
-│   │   └── pod/
-│   │
-│   ├── preprocessing/
-│   │
-│   └── utils/
-│
-├── experiments/
-│   ├── configurations/
-│   └── evaluation/
-│
-├── outputs/
-│   ├── figures/
-│   ├── results/
-│   └── saved_models/
-│
-├── data/
-│   └── README.md
-│
-├── assets/
-│   └── framework.png
-│
-├── requirements.txt
-├── LICENSE
-└── README.md
-```
-
----
-
-## ⚙️ Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/USERNAME/OOD-Detection-in-Image-File-Fragments.git
-
-cd OOD-Detection-in-Image-File-Fragments
-```
-
-Install the required dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-## 🚀 Usage
-
-The implementation and experimental scripts are organized into separate modules.
-
-Once the corresponding components are available, the experiments can be executed through the provided scripts and configurations.
-
-Detailed instructions for preprocessing, model training, OOD detection, and evaluation will be provided as the implementation is finalized.
-
----
-
-## 🔁 Reproducibility
-
-Reproducibility is an important aspect of this research.
-
-The repository is intended to provide the necessary implementation details and evaluation scripts to facilitate the reproduction of the experimental results presented in the associated research paper.
-
-Additional information regarding experimental configurations, model settings, and evaluation procedures will be documented alongside the corresponding implementations.
-
----
-
-## 📚 Citation
-
-If you use this work in your research, please cite the associated paper:
+If you use this code, please cite our paper:
 
 ```bibtex
-@article{OODImageFragmentDetection,
-  title   = {OOD Detection in Image File Fragments},
-  author  = {[Authors]},
-  journal = {[Journal Name]},
-  year    = {[Year]},
-  doi     = {[DOI]}
+@unpublished{naghshbandi_hybrid_ood,
+  title  = {Hybrid {OOD} Detection for Robust Open-Set Image File Fragment Classification},
+  author = {Naghshbandi, Zhino and Bayat, Marziyeh and Teimouri, Mehdi},
+  note   = {Manuscript under review}
 }
 ```
 
----
+## Contact
 
-## 📖 References
-
-The proposed framework builds upon established approaches in classification and out-of-distribution detection.
-
-Relevant methodological foundations include:
-
-- **Maximum Softmax Probability (MSP):** Hendrycks, D., & Gimpel, K. (2017). A Baseline for Detecting Misclassified and Out-of-Distribution Examples in Neural Networks.
-- **Mahalanobis-based OOD Detection:** Lee, K., Lee, H., Lee, K., & Shin, J. (2018). A Simple Unified Framework for Detecting Out-of-Distribution Samples and Adversarial Attacks.
-
----
-
-## 👥 Authors
-
-**[Author Names]**
-
-[Affiliation / Research Group]
-
-For questions regarding the implementation or research, please contact the corresponding author.
-
----
-
-## 📄 License
-
-This repository is intended for academic and research purposes.
-
-See the `LICENSE` file for details regarding usage, distribution, and modification.
-
----
-
-**Keywords:** Out-of-Distribution Detection · Open-Set Recognition · Digital Forensics · Image File Fragments · CRNN · Random Forest · MSP · Mahalanobis Distance
+Mehdi Teimouri (corresponding author): mehditeimouri@ut.ac.ir
